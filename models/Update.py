@@ -35,24 +35,15 @@ class LocalUpdate(object):
         self.pretrain = pretrain
 
     def train(self, net, body_lr, head_lr, idx=-1, local_eps=None):
-        net.train()
+        net.train() # 학습모드 전환(dropout, batchnorm)
 
         # train and update
         
         # For ablation study
-        """
-        body_params = []
-        head_params = []
-        for name, p in net.named_parameters():
-            if 'features.0' in name or 'features.1' in name: # active
-                body_params.append(p)
-            else: # deactive
-                head_params.append(p)
-        """
-        body_params = [p for name, p in net.named_parameters() if 'linear' not in name]
+        body_params = [p for name, p in net.named_parameters() if 'linear' not in name] #linear 존재 여부에 따라 head/boody 파라미터 분리
         head_params = [p for name, p in net.named_parameters() if 'linear' in name]
         
-        optimizer = torch.optim.SGD([{'params': body_params, 'lr': body_lr},
+        optimizer = torch.optim.SGD([{'params': body_params, 'lr': body_lr}, # 파리미터 그룹을 2개(body/head)로 만들어서 학습률을 다르게 설정
                                      {'params': head_params, 'lr': head_lr}],
                                     momentum=self.args.momentum,
                                     weight_decay=self.args.wd)
@@ -61,12 +52,12 @@ class LocalUpdate(object):
         
         if local_eps is None:
             if self.pretrain:
-                local_eps = self.args.local_ep_pretrain
+                local_eps = self.args.local_ep_pretrain # 사전학습 단계인지 아닌지에 따라 로컬 에폭 수를 다르게 설정
             else:
                 local_eps = self.args.local_ep
         for iter in range(local_eps):
             batch_loss = []
-            for batch_idx, (images, labels) in enumerate(self.ldr_train):
+            for batch_idx, (images, labels) in enumerate(self.ldr_train): # 자동으로 forward 역할
                 images, labels = images.to(self.args.device), labels.to(self.args.device)
                 net.zero_grad()
                 logits = net(images)

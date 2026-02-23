@@ -71,7 +71,7 @@ def test_img_local(net_g, dataset, args, user_idx=-1, idxs=None, return_features
     for idx, (data, target) in enumerate(data_loader):
         if args.gpu != -1:
             data, target = data.to(args.device), target.to(args.device)
-        log_probs = net_g(data)
+        log_probs = net_g(data) # forward -> logit 계산
         
         if return_features:
             tmp_features = net_g.extract_features(data)
@@ -84,12 +84,12 @@ def test_img_local(net_g, dataset, args, user_idx=-1, idxs=None, return_features
                 targets = torch.cat([targets, target.detach().cpu()])
 
         # sum up batch loss
-        test_loss += F.cross_entropy(log_probs, target, reduction='sum').item()
+        test_loss += F.cross_entropy(log_probs, target, reduction='sum').item() # 한 배치 단위에 샘플의 손실 합 계산
         # get the index of the max log-probability
-        y_pred = log_probs.data.max(1, keepdim=True)[1]
-        correct += y_pred.eq(target.data.view_as(y_pred)).long().cpu().sum()
+        y_pred = log_probs.data.max(1, keepdim=True)[1] # 클래스 축에서 가장 큰 값 찾기 / 리턴: (최댓값, 인덱스) -> [1]의 값 즉, 인덱스만 가져옴
+        correct += y_pred.eq(target.data.view_as(y_pred)).long().cpu().sum() # 예측과 정답이 같은지 비교 -> 맞춘 개수 합산
 
-    test_loss /= len(data_loader.dataset)
+    test_loss /= len(data_loader.dataset) # 전체 데이터에 대한 평균 로스
     accuracy = 100.00 * float(correct) / len(data_loader.dataset)
     if args.verbose:
         print('Local model {}: Average loss: {:.4f}, Accuracy: {}/{} ({:.2f}%)'.format(
@@ -185,7 +185,7 @@ def distance_test_img_local(net_g, dataset_train, dataset_test, args, user_idx=-
 def test_img_local_all(net_local_list, args, dataset_test, dict_users_test, return_all=False):
     acc_test_local = np.zeros(args.num_users)
     loss_test_local = np.zeros(args.num_users)
-    for idx in range(args.num_users):
+    for idx in range(args.num_users): # 전체 클라이언트에 대해 각 로컬 테스트 데이터셋으로 네트워크 검증
         net_local = net_local_list[idx]
         net_local.eval()
         a, b = test_img_local(net_local, dataset_test, args, user_idx=idx, idxs=dict_users_test[idx])
@@ -196,12 +196,12 @@ def test_img_local_all(net_local_list, args, dataset_test, dict_users_test, retu
     data_ratio_local = np.zeros(args.num_users)
     for idx in range(args.num_users):
         idxs = dict_users_test[idx]
-        data_ratio_local[idx] = len(DatasetSplit(dataset_test, idxs)) / len(dataset_test)
+        data_ratio_local[idx] = len(DatasetSplit(dataset_test, idxs)) / len(dataset_test) # 전체 테스트 데이터셋에서 특정 클라이언트의 테스트 데이터셋 비율 계산
     
     if return_all:
         return acc_test_local, loss_test_local
 #     return acc_test_local.mean(), loss_test_local.mean()
-    return (acc_test_local*data_ratio_local).sum(), (loss_test_local*data_ratio_local).sum()
+    return (acc_test_local*data_ratio_local).sum(), (loss_test_local*data_ratio_local).sum() # 가중평균
 
 def test_img_avg_all(net_glob, net_local_list, args, dataset_test, return_net=False):
     net_glob_temp = copy.deepcopy(net_glob)

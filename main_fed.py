@@ -21,10 +21,10 @@ if __name__ == '__main__':
     args = args_parser()
     
     # Seed
-    torch.manual_seed(args.seed)
-    torch.cuda.manual_seed(args.seed)
-    torch.backends.cudnn.deterministic = True
-    np.random.seed(args.seed)
+    torch.manual_seed(args.seed) # PyTorch CPU 연산용 랜덤 시드 고정
+    torch.cuda.manual_seed(args.seed) # GPU에서 발생하는 랜덤성 고정
+    torch.backends.cudnn.deterministic = True # cudnn은 convolution계산을 여러 알고리즘 중 가장 빠른 것을 자동 선택함
+    np.random.seed(args.seed) # NumPy 랜덤성 고정
     
     assert args.local_upt_part in ['body', 'head', 'full'] and args.aggr_part in ['body', 'head', 'full']
     args.device = torch.device('cuda:{}'.format(args.gpu) if torch.cuda.is_available() and args.gpu != -1 else 'cpu')
@@ -74,8 +74,8 @@ if __name__ == '__main__':
         loss_locals = []
         
         # Client Sampling
-        m = max(int(args.frac * args.num_users), 1)
-        idxs_users = np.random.choice(range(args.num_users), m, replace=False)
+        m = max(int(args.frac * args.num_users), 1) # frac로 인해 0이 되는 것을 방지하기 위해 적어도 한 명은 참여하게끔 1 추가
+        idxs_users = np.random.choice(range(args.num_users), m, replace=False) # 중복 없이 m개 랜덤 샘플링
         # print("Round {}, lr: {:.6f}, {}".format(iter, lr, idxs_users))
 
         # Local Updates
@@ -92,7 +92,7 @@ if __name__ == '__main__':
                 
             loss_locals.append(copy.deepcopy(loss))
 
-            if w_glob is None:
+            if w_glob is None: # w_glob: 이번 라운드에서 선택된 클라이언트들의 weight의 합을 저장할 변수
                 w_glob = copy.deepcopy(w_local)
             else:
                 for k in w_glob.keys():
@@ -122,7 +122,7 @@ if __name__ == '__main__':
             pass
         w_glob = {k: v for k, v in w_glob.items() if k in update_keys}
         for user_idx in range(args.num_users):
-            net_local_list[user_idx].load_state_dict(w_glob, strict=False)
+            net_local_list[user_idx].load_state_dict(w_glob, strict=False) # 모든 클라이언트에 body가 같아짐
         
         if (iter + 1) in [args.epochs//2, (args.epochs*3)//4]:
             lr *= 0.1
@@ -144,15 +144,11 @@ if __name__ == '__main__':
                 
                 best_save_path = os.path.join(base_dir, algo_dir, 'best_model.pt')
                 
-                torch.save(net_local_list[0].state_dict(), best_save_path)
-                
-#                 for user_idx in range(args.num_users):
-#                     best_save_path = os.path.join(base_dir, algo_dir, 'best_local_{}.pt'.format(user_idx))
-#                     torch.save(net_local_list[user_idx].state_dict(), best_save_path)
+                torch.save(net_local_list[0].state_dict(), best_save_path) # 모든 클라이언트가 동일하니까 0번째를 대표로 저장
 
             results.append(np.array([iter, loss_avg, loss_test, acc_test, best_acc]))
             final_results = np.array(results)
-            final_results = pd.DataFrame(final_results, columns=['epoch', 'loss_avg', 'loss_test', 'acc_test', 'best_acc'])
+            final_results = pd.DataFrame(final_results, columns=['epoch', 'loss_avg', 'loss_test', 'acc_test', 'best_acc']) 
             final_results.to_csv(results_save_path, index=False)
 
     print('Best model, iter: {}, acc: {}'.format(best_epoch, best_acc))

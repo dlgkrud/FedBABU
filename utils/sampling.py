@@ -74,17 +74,17 @@ def iid(dataset, num_users, server_data_ratio):
     :param num_users:
     :return: dict of image index
     """
-    num_items = int(len(dataset)/num_users)
+    num_items = int(len(dataset)/num_users) # 한 클라이언트가 가질 데이터 수
     dict_users, all_idxs = {}, [i for i in range(len(dataset))]
     
     if server_data_ratio > 0.0:
         dict_users['server'] = set(np.random.choice(all_idxs, int(len(dataset)*server_data_ratio), replace=False))
     
     for i in range(num_users):
-        dict_users[i] = set(np.random.choice(all_idxs, num_items, replace=False))
-        all_idxs = list(set(all_idxs) - dict_users[i])
+        dict_users[i] = set(np.random.choice(all_idxs, num_items, replace=False)) # 전체 데이터셋에서 중복 없이 num_items 개수만큼 랜덤하게 고름
+        all_idxs = list(set(all_idxs) - dict_users[i]) # 뽑힌 데이터는 전체 데이터셋에서 제외
     
-    return dict_users
+    return dict_users # iid한 데이터셋을 가진 전체 클라이언트
 
 def noniid(dataset, num_users, shard_per_user, server_data_ratio, rand_set_all=[]):
     """
@@ -93,46 +93,46 @@ def noniid(dataset, num_users, shard_per_user, server_data_ratio, rand_set_all=[
     :param num_users:
     :return:
     """
-    dict_users, all_idxs = {i: np.array([], dtype='int64') for i in range(num_users)}, [i for i in range(len(dataset))]
+    dict_users, all_idxs = {i: np.array([], dtype='int64') for i in range(num_users)}, [i for i in range(len(dataset))] # 전체 클라이언트 딕셔너리(값: 리스트 형태), 데이터셋 리스트 생성
     
     idxs_dict = {}
     for i in range(len(dataset)):
         label = torch.tensor(dataset.targets[i]).item()
         if label not in idxs_dict.keys():
             idxs_dict[label] = []
-        idxs_dict[label].append(i)
+        idxs_dict[label].append(i) # 라벨 인덱스에 데이터셋 추가
 
     num_classes = len(np.unique(dataset.targets))
-    shard_per_class = int(shard_per_user * num_users / num_classes)
-    for label in idxs_dict.keys():
-        x = idxs_dict[label]
-        num_leftover = len(x) % shard_per_class
-        leftover = x[-num_leftover:] if num_leftover > 0 else []
-        x = np.array(x[:-num_leftover]) if num_leftover > 0 else np.array(x)
-        x = x.reshape((shard_per_class, -1))
-        x = list(x)
+    shard_per_class = int(shard_per_user * num_users / num_classes) # 전체 클라이언트가 갖는 shard 수 / 클래스 수 (클래스당 shard 수)
+    for label in idxs_dict.keys(): # 클래스별 shard 생성
+        x = idxs_dict[label] # 클래스별 데이터 리스트
+        num_leftover = len(x) % shard_per_class # shard 크기에 딱 나눠떨어지지 않는 각 클래스 데이터 수
+        leftover = x[-num_leftover:] if num_leftover > 0 else [] # 나머지 데이터는 leftover로 
+        x = np.array(x[:-num_leftover]) if num_leftover > 0 else np.array(x) # leftover 뺀 걸로 데이터 업데이트, reshape 하기 위해 넘파이 배열로 바꿈
+        x = x.reshape((shard_per_class, -1)) # (shard 크기, 하나의 shard 데이터 수), 클래스당 shard 크기에 맞게 만들 수 있음 --> [[d1, d2, d3], [d4, d5, d6]..]
+        x = list(x) # 넘파이 배열 -> 파이썬 리스트로 변경 (밑에 작업에서 행마다 길이가 달라져야 하는데 넘파이 배열은 그것을 허용x) 
 
-        for i, idx in enumerate(leftover):
+        for i, idx in enumerate(leftover): # 남은 leftover 각 shard에 하나씩 분배하여 대충 균등하게 만듦
             x[i] = np.concatenate([x[i], [idx]])
         idxs_dict[label] = x
 
     if len(rand_set_all) == 0:
-        rand_set_all = list(range(num_classes)) * shard_per_class
+        rand_set_all = list(range(num_classes)) * shard_per_class # 0~99의 수가 한 클래스의1 shard 수만큼 반복된 리스트 생성 ex) shard = 10 -> [0,1,2...,99, 0,1,2...99,...*8번]
         random.shuffle(rand_set_all)
-        rand_set_all = np.array(rand_set_all).reshape((num_users, -1))
+        rand_set_all = np.array(rand_set_all).reshape((num_users, -1)) # 100단위로 묶음 
 
     # divide and assign
     for i in range(num_users):
-        rand_set_label = rand_set_all[i]
+        rand_set_label = rand_set_all[i] # 한 행 (shard 묶음)
         rand_set = []
         for label in rand_set_label:
-            idx = np.random.choice(len(idxs_dict[label]), replace=False)
+            idx = np.random.choice(len(idxs_dict[label]), replace=False) # shard를 랜덤하게 고름
             rand_set.append(idxs_dict[label].pop(idx))
-        dict_users[i] = np.concatenate(rand_set)
+        dict_users[i] = np.concatenate(rand_set) # shard_per_user를 뭘로 설정하느냐에 따라 이질성 정도가 달라짐(작을 수록 커짐), 최대 shard개 만큼의 라벨이 나올 수 있기 때문
 
     test = []
-    for key, value in dict_users.items():
-        x = np.unique(torch.tensor(dataset.targets)[value])
+    for key, value in dict_users.items(): # key: 클라이언트, value: 데이터 인덱스
+        x = np.unique(torch.tensor(dataset.targets)[value]) # 클라이언트가 가진 라벨 수
         assert(len(x)) <= shard_per_user
         test.append(value)
     test = np.concatenate(test)

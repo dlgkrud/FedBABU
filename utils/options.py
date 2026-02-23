@@ -58,7 +58,7 @@ def args_parser():
     # additional arguments
     parser.add_argument('--local_upt_part', type=str, default=None, help='body, head, or full')
     parser.add_argument('--aggr_part', type=str, default=None, help='body, head, or full')
-    parser.add_argument('--unbalanced', action='store_true', help='unbalanced data size')
+    parser.add_argument('--unbalanced', action='store_true', help='unbalanced data size') # 옵션을 주지 않았으면 false로 해석
     parser.add_argument('--num_batch_users', type=int, default=0, help='when unbalanced dataset setting, batch users (same data size)')
     parser.add_argument('--moved_data_size', type=int, default=0, help='when unbalanced dataset setting, moved data size')
     
